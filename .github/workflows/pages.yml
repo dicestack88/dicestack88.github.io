@@ -78,7 +78,7 @@ jobs:
 
               # Remove the retired Netlify counter script wherever it was previously included.
               html, removed = re.subn(
-                  r'<script\\b[^>]*src=["\'][^"\']*visitor-stats\\.js(?:\\?[^"\']*)?["\'][^>]*>\\s*</script>',
+                  r'<script\b[^>]*src=["\'][^"\']*visitor-stats\.js(?:\?[^"\']*)?["\'][^>]*>\s*</script>',
                   "",
                   html,
                   flags=re.IGNORECASE,
@@ -92,24 +92,24 @@ jobs:
                       already_installed.append(relative)
                   continue
 
-              if re.search(r"</head\\s*>", html, flags=re.IGNORECASE):
+              if re.search(r"</head\s*>", html, flags=re.IGNORECASE):
                   html = re.sub(
-                      r"</head\\s*>",
-                      lambda match: snippet + "\\n" + match.group(0),
+                      r"</head\s*>",
+                      lambda match: snippet + "\n" + match.group(0),
                       html,
                       count=1,
                       flags=re.IGNORECASE,
                   )
-              elif re.search(r"</body\\s*>", html, flags=re.IGNORECASE):
+              elif re.search(r"</body\s*>", html, flags=re.IGNORECASE):
                   html = re.sub(
-                      r"</body\\s*>",
-                      lambda match: snippet + "\\n" + match.group(0),
+                      r"</body\s*>",
+                      lambda match: snippet + "\n" + match.group(0),
                       html,
                       count=1,
                       flags=re.IGNORECASE,
                   )
               else:
-                  html += "\\n" + snippet + "\\n"
+                  html += "\n" + snippet + "\n"
 
               page.write_text(html, encoding="utf-8")
               updated.append(relative)
