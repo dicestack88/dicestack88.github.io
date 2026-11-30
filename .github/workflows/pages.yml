@@ -32,11 +32,10 @@ jobs:
           git lfs pull
           test "$(wc -c < files/eaglercraft-26.2-r46-music.html)" -gt 100000000
 
-      - name: Add visitor tracking to eligible HTML pages
+      - name: Add Cloudflare Web Analytics to eligible HTML pages
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os
           import re
 
           root = Path(".")
@@ -47,7 +46,12 @@ jobs:
               "files/voltan-launcher.html",
           }
 
+          snippet = """<!-- Cloudflare Web Analytics -->
+          <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"246d50f0adf746c98cb7d3f5c09df7d7"}'></script>
+          <!-- End Cloudflare Web Analytics -->"""
+
           updated = []
+          already_installed = []
           skipped = []
 
           for page in root.rglob("*.html"):
@@ -71,25 +75,49 @@ jobs:
                   continue
 
               html = page.read_text(encoding="utf-8", errors="ignore")
-              if "visitor-stats.js" in html:
+
+              # Remove the retired Netlify counter script wherever it was previously included.
+              html, removed = re.subn(
+                  r'<script\b[^>]*src=["\'][^"\']*visitor-stats\.js(?:\?[^"\']*)?["\'][^>]*>\s*</script>',
+                  "",
+                  html,
+                  flags=re.IGNORECASE,
+              )
+
+              if "static.cloudflareinsights.com/beacon.min.js" in html:
+                  if removed:
+                      page.write_text(html, encoding="utf-8")
+                      updated.append(relative + " (removed old counter script)")
+                  else:
+                      already_installed.append(relative)
                   continue
 
-              script_path = os.path.relpath(root / "visitor-stats.js", page.parent).replace(os.sep, "/")
-              tag = f'<script src="{script_path}" defer></script>'
-
-              if re.search(r"</body\s*>", html, flags=re.IGNORECASE):
-                  html = re.sub(r"</body\s*>", lambda match: tag + "\n" + match.group(0), html, count=1, flags=re.IGNORECASE)
-              elif re.search(r"</html\s*>", html, flags=re.IGNORECASE):
-                  html = re.sub(r"</html\s*>", lambda match: tag + "\n" + match.group(0), html, count=1, flags=re.IGNORECASE)
+              if re.search(r"</head\s*>", html, flags=re.IGNORECASE):
+                  html = re.sub(
+                      r"</head\s*>",
+                      lambda match: snippet + "\n" + match.group(0),
+                      html,
+                      count=1,
+                      flags=re.IGNORECASE,
+                  )
+              elif re.search(r"</body\s*>", html, flags=re.IGNORECASE):
+                  html = re.sub(
+                      r"</body\s*>",
+                      lambda match: snippet + "\n" + match.group(0),
+                      html,
+                      count=1,
+                      flags=re.IGNORECASE,
+                  )
               else:
-                  html += "\n" + tag + "\n"
+                  html += "\n" + snippet + "\n"
 
               page.write_text(html, encoding="utf-8")
               updated.append(relative)
 
-          print(f"Added visitor tracking to {len(updated)} HTML pages:")
+          print(f"Added Cloudflare Web Analytics to {len(updated)} HTML pages:")
           for item in updated:
               print(f"  + {item}")
+          print(f"Already had Cloudflare Web Analytics on {len(already_installed)} pages.")
           print(f"Skipped {len(skipped)} protected/large pages:")
           for item, reason in skipped:
               print(f"  - {item}: {reason}")
