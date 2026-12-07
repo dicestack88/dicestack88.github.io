@@ -134,10 +134,10 @@ try{var sc400Observer=new MutationObserver(function(ms){ms.forEach(function(m){v
 window.__gdScramjetOff=/[?&]noscramjet(=|&|$)/.test(location.search);
 // Use the project's own Netlify function for public GD level and Newgrounds media requests.
 window.__gdProxyFallbackBases=[];
-window.__gdProxyBases=["https://dicestack-netlify-api.netlify.app/.netlify/functions/gd-socks-proxy?url="];
+window.__gdProxyBases=["https://dicestack-netlify-api-vercel-gd-pro.vercel.app/api/gd?url="];
 window.__gdProxyBase=window.__gdProxyBases[0];
 // Account/login requests are deliberately not routed through public SOCKS5 proxies.
-window.__gdAccountProxyBases=["https://dicestack-netlify-api.netlify.app/.netlify/functions/gd-socks-proxy?url="];
+window.__gdAccountProxyBases=["https://dicestack-netlify-api-vercel-gd-pro.vercel.app/api/gd?url="];
 window.__gdProxyPass=["googletagmanager","cloudflareinsights","jsdelivr","raw.githubusercontent.com","gstatic","googleapis","corsfix","corsproxy","allorigins","workers.dev","google-analytics","analytics.google","doubleclick"];
 window.__gdRawFallbackState={jsdelivrFailures:0,preferRaw:false};
 function __gdToRawUrl(u){try{var url=new URL(u,document.baseURI);if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.startsWith('/gh/Ale7208/geometry-dash-wasm/')){var path=url.pathname.slice('/gh/Ale7208/geometry-dash-wasm/'.length);return 'https://raw.githubusercontent.com/Ale7208/geometry-dash-wasm/main/'+path;}}catch(e){}return null;}
@@ -148,6 +148,44 @@ window.__gdProxyBuild=function(base,target){if(base.indexOf("corsfix")>=0)return
 (function(){
 var nativeFetch=window.fetch.bind(window);
 var nativeSetRequestHeader=XMLHttpRequest.prototype.setRequestHeader;
+var gdVercelToken=null,gdVercelTokenExpires=0,gdVercelAuthPromise=null;
+var gdVercelAuthUrl="https://dicestack-netlify-api-vercel-gd-pro.vercel.app/api/auth";
+function ensureGdVercelToken(){
+  if(gdVercelToken&&Date.now()<gdVercelTokenExpires)return Promise.resolve(gdVercelToken);
+  if(gdVercelAuthPromise)return gdVercelAuthPromise;
+  try{
+    var saved=sessionStorage.getItem("gdVercelToken");
+    var expiry=Number(sessionStorage.getItem("gdVercelTokenExpires")||0);
+    if(saved&&Date.now()<expiry){gdVercelToken=saved;gdVercelTokenExpires=expiry;return Promise.resolve(saved);}
+  }catch(e){}
+  var password;
+  try{password=window.prompt("Enter your private Geometry Dash proxy password (session lasts up to 6 hours):");}
+  catch(e){password=null;}
+  if(!password)return Promise.reject(new Error("Private proxy login cancelled"));
+  var body=JSON.stringify({password:password});
+  password="";
+  gdVercelAuthPromise=nativeFetch(gdVercelAuthUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:body,cache:"no-store"}).then(function(response){
+    return response.json().catch(function(){return {};}).then(function(data){
+      if(!response.ok||!data.token)throw new Error(data.error||("Proxy login failed ("+response.status+")"));
+      gdVercelToken=data.token;
+      gdVercelTokenExpires=Date.now()+Math.max(60,Number(data.expiresIn)||21600)*1000-30000;
+      try{sessionStorage.setItem("gdVercelToken",gdVercelToken);sessionStorage.setItem("gdVercelTokenExpires",String(gdVercelTokenExpires));}catch(e){}
+      return gdVercelToken;
+    });
+  }).then(function(token){gdVercelAuthPromise=null;return token;},function(error){gdVercelAuthPromise=null;throw error;});
+  return gdVercelAuthPromise;
+}
+function gdAuthorizedFetch(input,init){
+  return ensureGdVercelToken().then(function(token){
+    var options={};
+    if(init)Object.keys(init).forEach(function(key){options[key]=init[key];});
+    var headers=new Headers(input&&typeof Request!=="undefined"&&input instanceof Request?input.headers:undefined);
+    if(init&&init.headers)new Headers(init.headers).forEach(function(value,key){headers.set(key,value);});
+    headers.set("Authorization","Bearer "+token);
+    options.headers=headers;
+    return nativeFetch(input,options);
+  });
+}
 var workerCooldowns={};
 var nextAccountProxy=0;
 function retryable(st){return st===400||st===401||st===403||st===429||st===503;}
@@ -156,7 +194,7 @@ function accountRequest(target,method){return String(method).toUpperCase()==="PO
 function accountDebugEnabled(){return /[?&]debug(=|&|$)/.test(location.search);}
 function accountDebug(base,response){if(!accountDebugEnabled())return;var worker;try{worker=new URL(base).hostname;}catch(e){worker=base;}console.log("[login] Worker: "+worker+" Response: "+response);}
 function responseValue(response){return response.clone().text().then(function(text){return text;},function(){return "<response unavailable>";});}
-function accountFetch(input,init,target){var first=nextAccountProxy;nextAccountProxy=(nextAccountProxy+1)%window.__gdAccountProxyBases.length;var template=typeof Request!=="undefined"&&input instanceof Request?input.clone():null;function tryWorker(offset){var base=window.__gdAccountProxyBases[(first+offset)%window.__gdAccountProxyBases.length],url=window.__gdProxyBuild(base,target),out=typeof input==="string"?url:(template?new Request(url,template.clone()):url);return nativeFetch(out,init).then(function(response){if(!accountDebugEnabled()){if(response.status>=200&&response.status<300||offset+1>=window.__gdAccountProxyBases.length)return response;return tryWorker(offset+1);}return responseValue(response).then(function(text){accountDebug(base,text);if(response.status>=200&&response.status<300||offset+1>=window.__gdAccountProxyBases.length)return response;return tryWorker(offset+1);});},function(error){accountDebug(base,"<network error>");if(offset+1<window.__gdAccountProxyBases.length)return tryWorker(offset+1);throw error;});}return tryWorker(0);}
+function accountFetch(input,init,target){var first=nextAccountProxy;nextAccountProxy=(nextAccountProxy+1)%window.__gdAccountProxyBases.length;var template=typeof Request!=="undefined"&&input instanceof Request?input.clone():null;function tryWorker(offset){var base=window.__gdAccountProxyBases[(first+offset)%window.__gdAccountProxyBases.length],url=window.__gdProxyBuild(base,target),out=typeof input==="string"?url:(template?new Request(url,template.clone()):url);return gdAuthorizedFetch(out,init).then(function(response){if(!accountDebugEnabled()){if(response.status>=200&&response.status<300||offset+1>=window.__gdAccountProxyBases.length)return response;return tryWorker(offset+1);}return responseValue(response).then(function(text){accountDebug(base,text);if(response.status>=200&&response.status<300||offset+1>=window.__gdAccountProxyBases.length)return response;return tryWorker(offset+1);});},function(error){accountDebug(base,"<network error>");if(offset+1<window.__gdAccountProxyBases.length)return tryWorker(offset+1);throw error;});}return tryWorker(0);}
 function scoreUpdate(target,method){return String(method).toUpperCase()==="POST"&&/\/database\/updateGJUserScore22\.php(?:[?#]|$)/i.test(target);}
 function scoreParams(body){if(typeof body==="string")return new URLSearchParams(body);if(typeof URLSearchParams!=="undefined"&&body instanceof URLSearchParams)return body;if(typeof FormData!=="undefined"&&body instanceof FormData)return body;if(typeof ArrayBuffer!=="undefined"&&body instanceof ArrayBuffer)return new URLSearchParams(new TextDecoder().decode(body));if(typeof ArrayBuffer!=="undefined"&&ArrayBuffer.isView(body))return new URLSearchParams(new TextDecoder().decode(body));return null;}
 function missingScoreSession(body){if(body==null)return true;var params=scoreParams(body);if(!params)return false;return !String(params.get("accountID")||"").trim()||!String(params.get("gjp2")||"").trim();}
@@ -173,7 +211,7 @@ if(skipped(base,target)){var next=nextProxy(target,idx);return next<0?Promise.re
 var url=window.__gdProxyBuild(base,target);
 var out=(typeof input==="string")?url:((typeof Request!=="undefined")?new Request(url,input):url);
 function advance(res){var next=nextProxy(target,idx);return next<0?res:attempt(input,init,target,next);}
-return nativeFetch(out,init).then(function(res){
+return gdAuthorizedFetch(out,init).then(function(res){
 if(res.status===429||res.status===1027){coolDown(base);return advance(res);}
 return cloudflareHtml(res).then(function(isCloudflare){if(isCloudflare){coolDown(base);return advance(res);}if(retryable(res.status))return advance(res);return res;});
 },function(err){var next=nextProxy(target,idx);if(next>=0)return attempt(input,init,target,next);throw err;});
@@ -189,7 +227,7 @@ function retryAccountXhr(xhr,event){var state=xhr.__gdAccountState;if(!state)ret
 function proxyXhrCloudflare(xhr){var type=(xhr.getResponseHeader("content-type")||"").toLowerCase();if(type.indexOf("html")<0)return false;if((xhr.getResponseHeader("server")||"").toLowerCase().indexOf("cloudflare")>=0||xhr.getResponseHeader("cf-ray"))return true;try{return (xhr.responseType===""||xhr.responseType==="text")&&/cloudflare|cf-error|error\s*1027/i.test(xhr.responseText);}catch(e){return false;}}
 function proxyXhrShouldRetry(xhr){return retryable(xhr.status)||xhr.status===1027||proxyXhrCloudflare(xhr);}
 function retryProxyXhr(xhr,event){var state=xhr.__gdProxyState;if(!state)return false;if(event.type==="loadend"){if(state.suppressLoadEnd){state.suppressLoadEnd=false;event.stopImmediatePropagation();return true;}return false;}var next=nextProxy(state.target,state.index);if(event.type==="readystatechange"){if(state.inFlight&&next>=0&&xhr.readyState===4&&proxyXhrShouldRetry(xhr))event.stopImmediatePropagation();return false;}if(!state.inFlight)return false;if(event.type==="load"&&!proxyXhrShouldRetry(xhr)){state.inFlight=false;return false;}if(event.type!=="load"&&event.type!=="error"&&event.type!=="timeout")return false;if(xhr.status===429||xhr.status===1027||proxyXhrCloudflare(xhr))coolDown(window.__gdProxyBases[state.index]);if(next<0){state.inFlight=false;return false;}event.stopImmediatePropagation();state.inFlight=false;state.suppressLoadEnd=true;state.index=next;setTimeout(function(){var args=state.openArgs.slice(),timeout=xhr.timeout,withCredentials=xhr.withCredentials,responseType=xhr.responseType;args[1]=window.__gdProxyBuild(window.__gdProxyBases[state.index],state.target);nativeOpen.apply(xhr,args);xhr.timeout=timeout;xhr.withCredentials=withCredentials;xhr.responseType=responseType;for(var i=0;i<state.headers.length;i++)nativeSetRequestHeader.call(xhr,state.headers[i][0],state.headers[i][1]);state.inFlight=true;nativeSend.call(xhr,state.body);},0);return true;}
-XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountState,state=this.__gdProxyState;if(account){account.body=arguments[0];account.inFlight=true;if(!account.listener){account.listener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryAccountXhr(xhr,event);},true);});}return nativeSend.apply(this,arguments);}if(this.__gdProxyScoreTarget&&missingScoreSession(arguments[0])){localScoreXhr(this,this.__gdProxyScoreTarget);return;}if(state){state.body=arguments[0];state.inFlight=true;if(!xhr.__gdProxyRetryListener){xhr.__gdProxyRetryListener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryProxyXhr(xhr,event);},true);});}}return nativeSend.apply(this,arguments);};
+XMLHttpRequest.prototype.send=function(){var xhr=this,account=this.__gdAccountState,state=this.__gdProxyState,args=arguments;if(account){account.body=args[0];account.inFlight=true;if(!account.listener){account.listener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryAccountXhr(xhr,event);},true);});}ensureGdVercelToken().then(function(token){nativeSetRequestHeader.call(xhr,"Authorization","Bearer "+token);nativeSend.apply(xhr,args);}).catch(function(error){console.warn("Geometry Dash private proxy authentication failed:",error&&error.message?error.message:"login failed");try{xhr.abort();}catch(e){}});return;}if(this.__gdProxyScoreTarget&&missingScoreSession(args[0])){localScoreXhr(this,this.__gdProxyScoreTarget);return;}if(state){state.body=args[0];state.inFlight=true;if(!xhr.__gdProxyRetryListener){xhr.__gdProxyRetryListener=true;["load","error","timeout","loadend","readystatechange"].forEach(function(type){xhr.addEventListener(type,function(event){retryProxyXhr(xhr,event);},true);});}ensureGdVercelToken().then(function(token){nativeSetRequestHeader.call(xhr,"Authorization","Bearer "+token);nativeSend.apply(xhr,args);}).catch(function(error){console.warn("Geometry Dash private proxy authentication failed:",error&&error.message?error.message:"login failed");try{xhr.abort();}catch(e){}});return;}return nativeSend.apply(this,args);};
 })();
 </script>
 <script>
