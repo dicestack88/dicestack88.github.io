@@ -137,7 +137,7 @@ window.__gdProxyFallbackBases=[];
 window.__gdProxyBases=["https://dicestack-netlify-api.netlify.app/.netlify/functions/gd-socks-proxy?url="];
 window.__gdProxyBase=window.__gdProxyBases[0];
 // Account/login requests are deliberately not routed through public SOCKS5 proxies.
-window.__gdAccountProxyBases=[];
+window.__gdAccountProxyBases=["https://dicestack-netlify-api.netlify.app/.netlify/functions/gd-socks-proxy?url="];
 window.__gdProxyPass=["googletagmanager","cloudflareinsights","jsdelivr","raw.githubusercontent.com","gstatic","googleapis","corsfix","corsproxy","allorigins","workers.dev","google-analytics","analytics.google","doubleclick"];
 window.__gdRawFallbackState={jsdelivrFailures:0,preferRaw:false};
 function __gdToRawUrl(u){try{var url=new URL(u,document.baseURI);if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.startsWith('/gh/Ale7208/geometry-dash-wasm/')){var path=url.pathname.slice('/gh/Ale7208/geometry-dash-wasm/'.length);return 'https://raw.githubusercontent.com/Ale7208/geometry-dash-wasm/main/'+path;}}catch(e){}return null;}
