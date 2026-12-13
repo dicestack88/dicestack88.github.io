@@ -821,7 +821,7 @@ ensureTimer();
     if (menuOpen) {
       stopKeyEvent(event);
       if (event.repeat) return;
-      if (event.code === 'Tab' || event.code === 'Escape') {
+      if (event.code === 'F2' || event.code === 'Escape') {
         blockedUntilUp[event.code] = true;
         setMenuOpen(false);
       } else if (event.code === 'ArrowDown' || event.code === 'ArrowRight') {
@@ -838,9 +838,9 @@ ensureTimer();
       }
       return;
     }
-    if (event.code === 'Tab') {
+    if (event.code === 'F2') {
       stopKeyEvent(event);
-      blockedUntilUp.Tab = true;
+      blockedUntilUp.F2 = true;
       setMenuOpen(true);
       return;
     }
@@ -1354,7 +1354,7 @@ ensureTimer();
       '<button type="button" data-action="resolution" data-resolution="low">Resolution: Low</button>' +
       '<button type="button" data-action="resolution" data-resolution="med">Resolution: Medium</button>' +
       '<button type="button" data-action="resolution" data-resolution="high">Resolution: High</button>' +
-      '</div><div id="gdMenuHint">Tab or Esc to close</div>' +
+      '</div><div id="gdMenuHint">F2 or Esc to close</div>' +
       '<div id="gdMenuStatus" role="status" aria-live="polite"></div>' +
       '<input id="gdMenuFile" type="file" accept="application/json,.json">';
     menu.querySelectorAll('button[data-resolution]').forEach(function (button) {
